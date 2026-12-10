@@ -142,8 +142,7 @@
 
 (function() {
   const params = new URLSearchParams(window.location.search);
-  const BACKEND = params.get('backend') ||
-'https://script.google.com/macros/s/AKfycby2PuymWBBCcBhEb_qDw0kcEz1-A3eZvFIQtOOTMPhxwTnWV4YR7fUTdM4Ai9c5iedt/exec';
+  const BACKEND = params.get('backend') || 'PASTE_APPS_SCRIPT_WEB_APP_EXEC_URL_HERE';
 
   const el = id => document.getElementById(id);
   let scanner = null;
@@ -169,7 +168,9 @@
 
       const callbackName = 'slhmJsonpCallback' + (++callbackCounter);
       const script = document.createElement('script');
-      let finished = false;
+      let settled = false;
+      let callbackReceived = false;
+      let cleanupTimer = null;
 
       const query = new URLSearchParams();
       query.set('api', 'scanner');
@@ -181,26 +182,58 @@
         query.set(key, values[key]);
       });
 
-      const timer = window.setTimeout(function() {
-        finish(new Error('Server tidak merespons. Periksa URL deployment dan koneksi internet.'));
-      }, 15000);
-
-      function finish(error, result) {
-        if (finished) return;
-        finished = true;
-        window.clearTimeout(timer);
+      function cleanup() {
+        if (cleanupTimer) window.clearTimeout(cleanupTimer);
         delete window[callbackName];
         script.remove();
-        if (error) reject(error);
-        else resolve(result);
       }
 
+      // Keep the callback registered after timeout. Apps Script may redirect
+      // ContentService output and execute the JSONP response after a delay.
+      // This prevents "slhmJsonpCallbackN is not defined" on late responses.
+      function scheduleLateCleanup() {
+        if (cleanupTimer) window.clearTimeout(cleanupTimer);
+        cleanupTimer = window.setTimeout(cleanup, 120000);
+      }
+
+      const timer = window.setTimeout(function() {
+        if (settled) return;
+        settled = true;
+        scheduleLateCleanup();
+        reject(new Error(
+          'Google Apps Script belum merespons dalam 45 detik. ' +
+          'Periksa eksekusi Apps Script dan coba sekali lagi.'
+        ));
+      }, 45000);
+
       window[callbackName] = function(result) {
-        finish(null, result);
+        callbackReceived = true;
+
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          cleanup();
+          resolve(result);
+          return;
+        }
+
+        // A late response arrived after the timeout. Swallow it safely and
+        // release the callback without throwing a ReferenceError.
+        cleanup();
       };
 
       script.onerror = function() {
-        finish(new Error('Tidak dapat menghubungi Google Apps Script. Periksa URL /exec dan akses deployment.'));
+        if (settled) {
+          cleanup();
+          return;
+        }
+        settled = true;
+        window.clearTimeout(timer);
+        cleanup();
+        reject(new Error(
+          'Tidak dapat memuat respons Google Apps Script. ' +
+          'Periksa URL /exec, akses deployment, dan izin akun.'
+        ));
       };
 
       script.src = BACKEND + (BACKEND.indexOf('?') >= 0 ? '&' : '?') + query.toString();
