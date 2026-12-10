@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10243d">
+  <title>SLHM — Attendance Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --navy:#10243d; --navy2:#204665; --gold:#c9a96e;
+      --ink:#18283b; --muted:#718096; --line:#e8edf2;
+      --bg:#f3f6fa; --green:#16866a; --red:#b64040;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; padding:20px;
+      background:var(--bg); color:var(--ink);
+      font-family:Arial,Helvetica,sans-serif;
+    }
+    .wrap { max-width:720px; margin:0 auto; }
+    .header {
+      display:flex; align-items:center; gap:12px; margin-bottom:18px;
+      padding:17px 19px; border-radius:16px;
+      color:#fff; background:linear-gradient(110deg,var(--navy),var(--navy2));
+    }
+    .logo {
+      width:43px; height:43px; display:grid; place-items:center;
+      border:1px solid var(--gold); border-radius:13px;
+      color:#f0d59d; font-weight:800;
+    }
+    h1 { margin:0; font-size:17px; }
+    .subtitle { margin-top:4px; color:#c8d4e0; font-size:11px; }
+    .card {
+      margin-bottom:15px; padding:18px; border:1px solid var(--line);
+      border-radius:15px; background:#fff; box-shadow:0 4px 16px #1b36500a;
+    }
+    .row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+    label { color:var(--muted); font-size:12px; font-weight:700; }
+    select, input {
+      min-height:42px; padding:10px 12px; border:1px solid var(--line);
+      border-radius:9px; background:#fff; color:var(--ink); font-size:13px;
+    }
+    select { min-width:150px; }
+    input { width:100%; }
+    button {
+      min-height:42px; padding:10px 15px; border:0; border-radius:9px;
+      background:var(--navy); color:#fff; font-size:12px; font-weight:700;
+      cursor:pointer;
+    }
+    button.gold { background:var(--gold); color:#172a40; }
+    button.light { background:#eef2f6; color:#34465a; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    #reader {
+      width:100%; max-width:560px; min-height:90px; margin:15px auto;
+      overflow:hidden; border-radius:12px; background:#101d2b;
+    }
+    #reader video { width:100% !important; border-radius:10px; object-fit:cover; }
+    .hint {
+      padding:11px 12px; border-radius:9px; background:#f4f7fa;
+      color:#526477; font-size:12px; line-height:1.6; overflow-wrap:anywhere;
+    }
+    .hint.error { color:#8c2929; background:#fff0f0; }
+    .hint.success { color:#155d47; background:#eff9f3; }
+    .person {
+      display:none; margin-top:12px; padding:14px;
+      border:1px solid #d8e8df; border-radius:12px; background:#f2faf5;
+    }
+    .person strong { display:block; margin-bottom:5px; color:#175e48; font-size:15px; }
+    .person small { color:#59796c; font-size:11px; line-height:1.5; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .footer { color:#8995a3; text-align:center; font-size:10px; line-height:1.6; }
+    @media(max-width:520px) {
+      body { padding:12px; }
+      .card { padding:14px; }
+      .row > button { flex:1; }
+      .header { padding:15px; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="header">
+    <div class="logo">SL</div>
+    <div>
+      <h1>SUPERIOR LEARNING HUB</h1>
+      <div class="subtitle">MOJOKERTO · ATTENDANCE SCANNER</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <div style="margin-bottom:14px">
+      <label for="pin">PIN ADMIN / PETUGAS</label>
+      <input id="pin" type="password" inputmode="text" autocomplete="current-password"
+        placeholder="Masukkan PIN scanner" style="margin-top:7px">
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <label for="mode">AKSI ABSENSI</label><br>
+        <select id="mode">
+          <option value="in">Check-in</option>
+          <option value="out">Check-out</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="gold" id="start">Aktifkan Kamera</button>
+        <button class="light" id="stop" disabled>Tutup Kamera</button>
+      </div>
+    </div>
+
+    <div id="reader"></div>
+    <div id="status" class="hint" style="margin-top:12px">
+      Siap. Tekan Aktifkan Kamera dan izinkan akses kamera pada browser.
+    </div>
+
+    <div id="person" class="person">
+      <strong id="personName">Peserta ditemukan</strong>
+      <small id="personMeta"></small>
+      <div class="actions">
+        <button class="gold" id="confirm">Konfirmasi Absensi</button>
+        <button class="light" id="rescan">Scan Berikutnya</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <label for="manualId">INPUT ID MANUAL</label>
+    <div class="row" style="margin-top:8px">
+      <input id="manualId" placeholder="Masukkan ID peserta / staf" autocomplete="off">
+      <button id="manualLookup">Cari ID</button>
+    </div>
+  </section>
+
+  <div class="footer">
+    Kamera berjalan pada halaman HTTPS mandiri, bukan di dalam iframe Google Apps Script.<br>
+    Pastikan izin kamera browser telah diberikan.
+  </div>
+</div>
+
+<script>
+'use strict';
+
+(function() {
+  const params = new URLSearchParams(window.location.search);
+  const BACKEND = params.get('backend') || 'PASTE_APPS_SCRIPT_WEB_APP_EXEC_URL_HERE';
+
+  const el = id => document.getElementById(id);
+  let scanner = null;
+  let running = false;
+  let locked = false;
+  let activePersonId = '';
+  let lastScanAt = 0;
+  let callbackCounter = 0;
+
+  function setStatus(message, type) {
+    const status = el('status');
+    status.textContent = message;
+    status.className = 'hint' + (type ? ' ' + type : '');
+  }
+
+  function jsonp(action, values) {
+    return new Promise(function(resolve, reject) {
+      if (!BACKEND || BACKEND.indexOf('https://') !== 0 ||
+          BACKEND.indexOf('PASTE_') !== -1) {
+        reject(new Error('URL Web App Apps Script belum dikonfigurasi.'));
+        return;
+      }
+
+      const callbackName = 'slhmJsonpCallback' + (++callbackCounter);
+      const script = document.createElement('script');
+      let finished = false;
+
+      const query = new URLSearchParams();
+      query.set('api', 'scanner');
+      query.set('action', action);
+      query.set('callback', callbackName);
+      query.set('_', String(Date.now()));
+
+      Object.keys(values || {}).forEach(function(key) {
+        query.set(key, values[key]);
+      });
+
+      const timer = window.setTimeout(function() {
+        finish(new Error('Server tidak merespons. Periksa URL deployment dan koneksi internet.'));
+      }, 15000);
+
+      function finish(error, result) {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(timer);
+        delete window[callbackName];
+        script.remove();
+        if (error) reject(error);
+        else resolve(result);
+      }
+
+      window[callbackName] = function(result) {
+        finish(null, result);
+      };
+
+      script.onerror = function() {
+        finish(new Error('Tidak dapat menghubungi Google Apps Script. Periksa URL /exec dan akses deployment.'));
+      };
+
+      script.src = BACKEND + (BACKEND.indexOf('?') >= 0 ? '&' : '?') + query.toString();
+      document.head.appendChild(script);
+    });
+  }
+
+  function extractId(raw) {
+    const value = String(raw || '').trim();
+    if (!value) return '';
+
+    try {
+      if (/^https?:\/\//i.test(value)) {
+        const url = new URL(value);
+        const id = url.searchParams.get('id') || url.searchParams.get('person_id');
+        if (id) return id.trim();
+        const parts = url.pathname.split('/').filter(Boolean);
+        if (parts.length) return decodeURIComponent(parts[parts.length - 1]).trim();
+      }
+    } catch (error) {
+      // Continue as raw ID.
+    }
+
+    const qIndex = value.indexOf('?');
+    if (qIndex >= 0) {
+      const query = new URLSearchParams(value.slice(qIndex + 1));
+      const id = query.get('id') || query.get('person_id');
+      if (id) return id.trim();
+    }
+    return value;
+  }
+
+  async function lookupPerson(personId) {
+    setStatus('Memeriksa ID peserta pada database...', '');
+    try {
+      const result = await jsonp('lookup', {
+        personId: personId,
+        pin: el('pin').value
+      });
+      if (!result || !result.ok) {
+        activePersonId = '';
+        el('person').style.display = 'none';
+        setStatus((result && result.message) || 'ID tidak ditemukan.', 'error');
+        return;
+      }
+
+      const person = result.person;
+      activePersonId = person.person_id;
+      el('personName').textContent = person.full_name || 'Peserta ditemukan';
+      el('personMeta').textContent =
+        person.person_id + ' · ' + (person.person_type || '') +
+        (person.class_level ? ' · Kelas ' + person.class_level : '') +
+        (person.program_name ? ' · ' + person.program_name : '');
+      el('person').style.display = 'block';
+      setStatus('Identitas ditemukan. Periksa nama sebelum menyimpan absensi.', 'success');
+    } catch (error) {
+      activePersonId = '';
+      el('person').style.display = 'none';
+      setStatus(error.message || String(error), 'error');
+    }
+  }
+
+  async function startScanner() {
+    if (running) return;
+
+    if (!window.isSecureContext) {
+      setStatus('Halaman scanner tidak berada pada secure context HTTPS. Buka melalui GitHub Pages HTTPS.', 'error');
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Browser tidak menyediakan akses kamera. Gunakan Chrome terbaru melalui HTTPS.', 'error');
+      return;
+    }
+
+    if (!window.Html5Qrcode) {
+      setStatus('Library scanner gagal dimuat. Periksa koneksi internet.', 'error');
+      return;
+    }
+
+    el('start').disabled = true;
+    setStatus('Meminta izin kamera...', '');
+
+    try {
+      // Direct top-level page: request camera permission without Apps Script iframe.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' } }
+      });
+      stream.getTracks().forEach(track => track.stop());
+
+      const cameras = await Html5Qrcode.getCameras();
+      const backCamera = cameras.find(camera =>
+        /back|rear|environment|belakang/i.test(camera.label || '')
+      );
+      const camera = backCamera || cameras[cameras.length - 1];
+
+      scanner = new Html5Qrcode('reader', {
+        verbose: false,
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.CODE_93,
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.ITF
+        ]
+      });
+
+      const config = {
+        fps: 10,
+        qrbox: (width, height) => ({
+          width: Math.min(Math.floor(width * 0.85), 320),
+          height: Math.min(Math.floor(height * 0.50), 180)
+        }),
+        aspectRatio: 1.25
+      };
+
+      if (camera && camera.id) {
+        await scanner.start(camera.id, config, onDecoded, function() {});
+      } else {
+        await scanner.start({ facingMode: 'environment' }, config, onDecoded, function() {});
+      }
+
+      running = true;
+      el('stop').disabled = false;
+      setStatus('Kamera aktif. Arahkan QR Code atau barcode ke bingkai.', 'success');
+    } catch (error) {
+      console.error('Scanner error:', error);
+      if (scanner) {
+        try { await scanner.clear(); } catch (clearError) {}
+      }
+      scanner = null;
+      running = false;
+      el('start').disabled = false;
+      el('stop').disabled = true;
+
+      let message = error.message || String(error);
+      if (error.name === 'NotAllowedError') {
+        message = 'Izin kamera ditolak. Aktifkan Camera permission untuk Chrome dan situs GitHub Pages.';
+      } else if (error.name === 'NotFoundError') {
+        message = 'Kamera tidak ditemukan.';
+      } else if (error.name === 'NotReadableError') {
+        message = 'Kamera sedang digunakan aplikasi lain.';
+      } else if (error.name === 'SecurityError') {
+        message = 'Akses kamera diblokir oleh kebijakan keamanan browser.';
+      }
+      setStatus('Gagal membuka kamera: ' + message, 'error');
+    }
+  }
+
+  async function stopScanner() {
+    if (scanner) {
+      try {
+        if (running) await scanner.stop();
+      } catch (error) {
+        console.warn(error);
+      }
+      try { await scanner.clear(); } catch (error) {}
+    }
+    scanner = null;
+    running = false;
+    el('start').disabled = false;
+    el('stop').disabled = true;
+    setStatus('Kamera ditutup.', '');
+  }
+
+  function onDecoded(decodedText) {
+    const now = Date.now();
+    if (locked || now - lastScanAt < 1200) return;
+    lastScanAt = now;
+    locked = true;
+
+    const id = extractId(decodedText);
+    if (!id) {
+      locked = false;
+      setStatus('QR/barcode tidak berisi ID yang dikenali.', 'error');
+      return;
+    }
+
+    el('manualId').value = id;
+    lookupPerson(id);
+  }
+
+  async function confirmAttendance() {
+    if (!activePersonId) return;
+
+    el('confirm').disabled = true;
+    setStatus('Menyimpan absensi ke Google Sheets...', '');
+
+    try {
+      const result = await jsonp('attendance', {
+        personId: activePersonId,
+        mode: el('mode').value,
+        pin: el('pin').value
+      });
+
+      if (!result || !result.ok) {
+        throw new Error((result && result.message) || 'Absensi gagal disimpan.');
+      }
+
+      setStatus(
+        (result.message || 'Absensi berhasil') + ' · ' + (result.time || ''),
+        'success'
+      );
+      el('person').style.display = 'none';
+      activePersonId = '';
+      locked = false;
+    } catch (error) {
+      setStatus(error.message || String(error), 'error');
+    } finally {
+      el('confirm').disabled = false;
+    }
+  }
+
+  function resetScan() {
+    activePersonId = '';
+    locked = false;
+    el('person').style.display = 'none';
+    el('manualId').value = '';
+    setStatus('Siap memindai peserta berikutnya.', '');
+  }
+
+  el('start').addEventListener('click', startScanner);
+  el('stop').addEventListener('click', stopScanner);
+  el('confirm').addEventListener('click', confirmAttendance);
+  el('rescan').addEventListener('click', resetScan);
+  el('manualLookup').addEventListener('click', function() {
+    const id = extractId(el('manualId').value);
+    if (!id) {
+      setStatus('Masukkan ID peserta/staf terlebih dahulu.', 'error');
+      return;
+    }
+    lookupPerson(id);
+  });
+  el('manualId').addEventListener('keydown', function(event) {
+    if (event.key === 'Enter') el('manualLookup').click();
+  });
+
+  window.addEventListener('beforeunload', function() {
+    if (scanner && running) scanner.stop();
+  });
+})();
+</script>
+</body>
+</html>
