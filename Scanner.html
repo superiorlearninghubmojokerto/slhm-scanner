@@ -142,7 +142,8 @@
 
 (function() {
   const params = new URLSearchParams(window.location.search);
-  const BACKEND = params.get('backend') || 'PASTE_APPS_SCRIPT_WEB_APP_EXEC_URL_HERE';
+  const BACKEND = params.get('backend') ||
+'https://script.google.com/macros/s/AKfycby2PuymWBBCcBhEb_qDw0kcEz1-A3eZvFIQtOOTMPhxwTnWV4YR7fUTdM4Ai9c5iedt/exec';
 
   const el = id => document.getElementById(id);
   let scanner = null;
